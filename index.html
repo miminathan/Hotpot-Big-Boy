@@ -1,0 +1,1348 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Hotpot Big Boy</title>
+  <!-- Load Tailwind CSS for crisp UI overlays -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Load Fredoka font for cozy cartoon aesthetic -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #f6c478;
+      font-family: 'Fredoka', system-ui, -apple-system, sans-serif;
+      touch-action: none;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    .cartoon-card {
+      background-color: #fff8ea;
+      border: 4px solid #3b2416;
+      box-shadow: 0 8px 0 #3b2416, 0 14px 28px rgba(59, 36, 22, 0.28);
+    }
+
+    .hud-badge {
+      background-color: rgba(255, 248, 234, 0.92);
+      border: 3px solid #3b2416;
+      box-shadow: 0 3px 0 #3b2416;
+    }
+
+    .cartoon-btn {
+      background: linear-gradient(180deg, #ff784f 0%, #f04d24 100%);
+      border: 3.5px solid #3b2416;
+      box-shadow: 0 5px 0 #3b2416;
+      transition: transform 0.08s ease, box-shadow 0.08s ease;
+      cursor: pointer;
+    }
+
+    .cartoon-btn:active {
+      transform: translateY(4px);
+      box-shadow: 0 1px 0 #3b2416;
+    }
+  </style>
+</head>
+<body class="relative w-screen h-screen overflow-hidden">
+
+  <!-- Full-Screen Game Canvas -->
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- Floating HUD (Visible During Gameplay) -->
+  <div id="hud" class="pointer-events-none fixed inset-x-0 top-0 z-20 flex items-center justify-between px-3 pt-3 sm:px-5 sm:pt-4 gap-2 opacity-0 transition-opacity duration-200">
+    <!-- Left Badges: Score, Size Multiplier, Squish Stamina -->
+    <div class="flex items-center gap-1.5 sm:gap-2.5 flex-wrap">
+      <div class="hud-badge rounded-2xl px-3 py-1 flex items-baseline gap-1.5 text-[#3b2416]">
+        <span class="text-[11px] font-bold uppercase tracking-wider text-orange-700">Score</span>
+        <span id="scoreText" class="text-lg sm:text-xl font-bold leading-none tabular-nums">0</span>
+      </div>
+
+      <div class="hud-badge rounded-2xl px-3 py-1 flex items-baseline gap-1.5 text-[#3b2416]">
+        <span class="text-[11px] font-bold uppercase tracking-wider text-amber-700">Size</span>
+        <span id="sizeText" class="text-lg sm:text-xl font-bold leading-none tabular-nums">1.0x</span>
+      </div>
+
+      <div class="hud-badge rounded-2xl px-2.5 py-1 flex items-center gap-1.5 text-[#3b2416]" title="Pinch or hold Space to shrink">
+        <span class="text-[10px] font-bold uppercase tracking-wider text-sky-700 hidden sm:inline">Squish</span>
+        <div class="w-12 sm:w-16 h-2.5 bg-amber-200 rounded-full border-2 border-[#3b2416] overflow-hidden">
+          <div id="squeezeBar" class="h-full w-full bg-sky-400 transition-all duration-75"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right Badges: 3 Chili Lives & Mute Toggle -->
+    <div class="flex items-center gap-1.5 sm:gap-2">
+      <div id="livesHud" class="hud-badge rounded-2xl px-2.5 py-1 flex items-center gap-1" aria-label="Lives">
+        <!-- Populated dynamically via JS -->
+      </div>
+
+      <button id="muteBtn" type="button" class="pointer-events-auto hud-badge rounded-2xl w-9 h-9 flex items-center justify-center text-[#3b2416] active:translate-y-0.5" aria-label="Toggle Sound">
+        <svg id="iconSoundOn" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+          <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+          <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+        </svg>
+        <svg id="iconSoundOff" class="w-5 h-5 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+          <line x1="23" y1="9" x2="17" y2="15"></line>
+          <line x1="17" y1="9" x2="23" y2="15"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- Start Screen Overlay -->
+  <div id="startOverlay" class="fixed inset-0 z-30 flex items-center justify-center p-4 bg-[#3b2416]/25 backdrop-blur-[2px]">
+    <div class="cartoon-card w-full max-w-sm rounded-3xl p-6 text-center flex flex-col items-center gap-4">
+      <!-- Cute inline SVG Tofu Emblem -->
+      <div class="w-20 h-20 flex items-center justify-center">
+        <svg viewBox="0 0 100 100" class="w-full h-full drop-shadow-sm">
+          <rect x="14" y="16" width="72" height="68" rx="18" fill="#fffdf2" stroke="#3b2416" stroke-width="6" />
+          <rect x="24" y="25" width="28" height="10" rx="5" fill="#ffffff" />
+          <circle cx="36" cy="50" r="4.5" fill="#3b2416" />
+          <circle cx="64" cy="50" r="4.5" fill="#3b2416" />
+          <ellipse cx="28" cy="59" rx="6" ry="3.5" fill="#fca5a5" />
+          <ellipse cx="72" cy="59" rx="6" ry="3.5" fill="#fca5a5" />
+          <path d="M43 58 Q50 65 57 58" fill="none" stroke="#3b2416" stroke-width="4" stroke-linecap="round" />
+        </svg>
+      </div>
+
+      <div>
+        <h1 class="text-3xl sm:text-4xl font-bold text-[#3b2416] leading-tight">Hotpot Big Boy</h1>
+        <p class="text-sm font-semibold text-amber-800 mt-1">Drag anywhere to steer &amp; grow forever!</p>
+      </div>
+
+      <div class="w-full rounded-2xl bg-amber-100/80 border-2 border-[#3b2416]/20 px-4 py-2.5 text-xs font-semibold text-[#3b2416] flex flex-col items-center gap-1.5">
+        <div class="flex items-center justify-center gap-2">
+          <span class="inline-block w-4 h-4 rounded-full bg-red-600 border-2 border-[#3b2416]"></span>
+          <span>Avoid the dried red chili! 3 hits = Game Over.</span>
+        </div>
+        <div class="text-sky-800">
+          Pinch with 2 fingers to shrink &amp; dodge! <span class="opacity-75">(Hold SPACE on desktop)</span>
+        </div>
+      </div>
+
+      <button id="startBtn" type="button" class="cartoon-btn w-full rounded-2xl py-3.5 text-xl font-bold text-white tracking-wide">
+        Start Game
+      </button>
+    </div>
+  </div>
+
+  <!-- Game Over Overlay -->
+  <div id="gameOverOverlay" class="fixed inset-0 z-30 hidden items-center justify-center p-4 bg-[#3b2416]/35 backdrop-blur-[2px]">
+    <div class="cartoon-card w-full max-w-sm rounded-3xl p-6 text-center flex flex-col items-center gap-4">
+      <div class="w-20 h-20 flex items-center justify-center">
+        <svg viewBox="0 0 100 100" class="w-full h-full">
+          <rect x="14" y="16" width="72" height="68" rx="18" fill="#fecaca" stroke="#dc2626" stroke-width="6" />
+          <path d="M29 44 L41 50 L29 56" fill="none" stroke="#3b2416" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
+          <path d="M71 44 L59 50 L71 56" fill="none" stroke="#3b2416" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
+          <circle cx="50" cy="64" r="6" fill="none" stroke="#3b2416" stroke-width="4.5" />
+        </svg>
+      </div>
+
+      <div>
+        <h2 class="text-3xl font-bold text-[#3b2416]">Too Spicy!</h2>
+        <p class="text-sm font-semibold text-red-700 mt-1">You ate the dried chili 3 times.</p>
+      </div>
+
+      <div class="w-full grid grid-cols-2 gap-3">
+        <div class="rounded-2xl bg-amber-100 border-2 border-[#3b2416] py-2.5">
+          <div class="text-[11px] font-bold uppercase text-amber-800">Score</div>
+          <div id="finalScoreText" class="text-2xl font-bold text-[#3b2416] tabular-nums">0</div>
+        </div>
+        <div class="rounded-2xl bg-amber-100 border-2 border-[#3b2416] py-2.5">
+          <div class="text-[11px] font-bold uppercase text-amber-800">Max Size</div>
+          <div id="finalSizeText" class="text-2xl font-bold text-[#3b2416] tabular-nums">1.0x</div>
+        </div>
+      </div>
+
+      <button id="restartBtn" type="button" class="cartoon-btn w-full rounded-2xl py-3.5 text-xl font-bold text-white tracking-wide">
+        Play Again
+      </button>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // --- Constants ---
+      const OUTLINE = '#3b2416';
+      const MAX_LIVES = 3;
+      const INGREDIENT_TYPES = [
+        'bokchoy',
+        'shiitake',
+        'enoki',
+        'beef',
+        'narutomaki',
+        'shrimp',
+        'lotus',
+        'corn'
+      ];
+
+      // --- DOM References ---
+      const canvas = document.getElementById('gameCanvas');
+      const ctx = canvas.getContext('2d');
+      const hud = document.getElementById('hud');
+      const scoreText = document.getElementById('scoreText');
+      const sizeText = document.getElementById('sizeText');
+      const squeezeBar = document.getElementById('squeezeBar');
+      const livesHud = document.getElementById('livesHud');
+      const muteBtn = document.getElementById('muteBtn');
+      const iconSoundOn = document.getElementById('iconSoundOn');
+      const iconSoundOff = document.getElementById('iconSoundOff');
+      const startOverlay = document.getElementById('startOverlay');
+      const gameOverOverlay = document.getElementById('gameOverOverlay');
+      const startBtn = document.getElementById('startBtn');
+      const restartBtn = document.getElementById('restartBtn');
+      const finalScoreText = document.getElementById('finalScoreText');
+      const finalSizeText = document.getElementById('finalSizeText');
+
+      // --- Canvas Viewport Scaling (High-DPI safe) ---
+      let width = window.innerWidth;
+      let height = window.innerHeight;
+      let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      function resizeCanvas() {
+        width = Math.max(320, window.innerWidth);
+        height = Math.max(320, window.innerHeight);
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.floor(width * dpr);
+        canvas.height = Math.floor(height * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      resizeCanvas();
+      window.addEventListener('resize', resizeCanvas);
+
+      // --- Safe Web Audio API Sound Effects ---
+      const sound = {
+        ctx: null,
+        muted: false,
+        unlock: function () {
+          try {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) return;
+            if (!this.ctx) {
+              this.ctx = new AudioCtx();
+            }
+            if (this.ctx.state === 'suspended') {
+              this.ctx.resume().catch(function () {});
+            }
+          } catch (e) {}
+        },
+        playEat: function () {
+          if (this.muted || !this.ctx) return;
+          try {
+            const now = this.ctx.currentTime;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(340, now);
+            osc.frequency.exponentialRampToValueAtTime(680, now + 0.09);
+            gain.gain.setValueAtTime(0.001, now);
+            gain.gain.linearRampToValueAtTime(0.14, now + 0.015);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.14);
+          } catch (e) {}
+        },
+        playChiliHit: function () {
+          if (this.muted || !this.ctx) return;
+          try {
+            const now = this.ctx.currentTime;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(220, now);
+            osc.frequency.exponentialRampToValueAtTime(75, now + 0.28);
+            gain.gain.setValueAtTime(0.15, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.31);
+          } catch (e) {}
+        },
+        playStart: function () {
+          if (this.muted || !this.ctx) return;
+          try {
+            const now = this.ctx.currentTime;
+            const notes = [330, 440, 587];
+            notes.forEach(function (freq, idx) {
+              const osc = this.ctx.createOscillator();
+              const gain = this.ctx.createGain();
+              osc.type = 'sine';
+              osc.frequency.setValueAtTime(freq, now + idx * 0.06);
+              gain.gain.setValueAtTime(0.12, now + idx * 0.06);
+              gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.06 + 0.14);
+              osc.connect(gain);
+              gain.connect(this.ctx.destination);
+              osc.start(now + idx * 0.06);
+              osc.stop(now + idx * 0.06 + 0.15);
+            }, this);
+          } catch (e) {}
+        },
+        playSquish: function (isShrinking) {
+          if (this.muted || !this.ctx) return;
+          try {
+            const now = this.ctx.currentTime;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'sine';
+            if (isShrinking) {
+              osc.frequency.setValueAtTime(420, now);
+              osc.frequency.exponentialRampToValueAtTime(190, now + 0.12);
+            } else {
+              osc.frequency.setValueAtTime(210, now);
+              osc.frequency.exponentialRampToValueAtTime(460, now + 0.11);
+            }
+            gain.gain.setValueAtTime(0.001, now);
+            gain.gain.linearRampToValueAtTime(0.11, now + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.14);
+          } catch (e) {}
+        }
+      };
+
+      // --- Utility Helpers ---
+      function clamp(val, min, max) {
+        return Math.max(min, Math.min(max, val));
+      }
+
+      function rand(min, max) {
+        return min + Math.random() * (max - min);
+      }
+
+      function dist(x1, y1, x2, y2) {
+        return Math.hypot(x2 - x1, y2 - y1);
+      }
+
+      // --- Game State ---
+      let gameState = 'menu'; // 'menu' | 'playing' | 'gameover'
+      let score = 0;
+      let lives = MAX_LIVES;
+      let maxMultiplier = 1.0;
+      let screenShake = 0;
+      let spawnTimer = 0;
+      let lastTime = performance.now();
+
+      // Pointer drag control state
+      const pointer = {
+        active: false,
+        id: null,
+        x: width / 2,
+        y: height / 2
+      };
+
+      // Pinch-to-shrink state (multi-touch + desktop fallback)
+      const pinch = {
+        active: false,        // True when player is actively pinching / holding shrink
+        touches: new Map(),   // Active pointer positions for 2-finger pinch detection
+        startDist: 0,         // Initial distance between 2 fingers
+        ratio: 1.0,           // Current pinch ratio (1.0 = normal, down to 0.4)
+        charge: 1.0,          // Stamina charge (1.0 = full 3 seconds, 0.0 = empty)
+        maxDuration: 3.0,     // Seconds of shrink per full charge
+        rechargeRate: 0.42,   // Recharge per second when released
+        keyHeld: false,       // Desktop Space / Shift / Right-click fallback
+        wasShrunk: false      // Track transitions for squish sound + pop bounce
+      };
+
+      // Player tofu state (NO MAXIMUM SIZE LIMIT)
+      const tofu = {
+        x: width / 2,
+        y: height / 2,
+        vx: 0,
+        vy: 0,
+        baseRadius: 28,
+        radius: 28,           // Displayed & collision radius (includes temporary shrink)
+        targetRadius: 28,     // True infinite grown radius
+        eatBounce: 0,
+        panicTimer: 0,
+        invulnTimer: 0,
+        angle: 0,
+        squashX: 1,
+        squashY: 1,
+        wobblePhase: 0
+      };
+
+      // Single drifting dried red chili pepper hazard
+      const chili = {
+        x: width * 0.2,
+        y: height * 0.25,
+        vx: 75,
+        vy: 55,
+        radius: 22,
+        angle: 0,
+        spin: 1.1,
+        pulse: 0
+      };
+
+      // Active drifting hotpot ingredients
+      const ingredients = [];
+      // Decorative broth oil bubbles
+      const bubbles = [];
+      // Drifting flat 2D steam wisps
+      const steamWisps = [];
+      // Pop/splash particles
+      const particles = [];
+
+      // Initialize ambient broth elements
+      function initAmbient() {
+        bubbles.length = 0;
+        for (let i = 0; i < 20; i++) {
+          bubbles.push({
+            x: rand(0, width),
+            y: rand(0, height),
+            r: rand(5, 16),
+            vy: rand(-18, -8),
+            alpha: rand(0.18, 0.4),
+            phase: rand(0, Math.PI * 2)
+          });
+        }
+
+        steamWisps.length = 0;
+        for (let i = 0; i < 7; i++) {
+          steamWisps.push({
+            x: rand(0, width),
+            y: rand(0, height),
+            w: rand(70, 140),
+            h: rand(18, 32),
+            vx: rand(10, 26),
+            vy: rand(-14, -6),
+            alpha: rand(0.16, 0.3),
+            phase: rand(0, Math.PI * 2)
+          });
+        }
+      }
+      initAmbient();
+
+      function addBurst(x, y, color, count) {
+        for (let i = 0; i < count; i++) {
+          const ang = (Math.PI * 2 * i) / count + rand(-0.3, 0.3);
+          const spd = rand(65, 175);
+          particles.push({
+            x: x,
+            y: y,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd,
+            r: rand(4, 9),
+            color: color,
+            life: 0.42,
+            maxLife: 0.42
+          });
+        }
+      }
+
+      function spawnIngredient() {
+        const type = INGREDIENT_TYPES[Math.floor(Math.random() * INGREDIENT_TYPES.length)];
+        const margin = 40;
+        let x = rand(margin, width - margin);
+        let y = rand(margin, height - margin);
+
+        // Try to spawn away from tofu when there is room
+        for (let tries = 0; tries < 8; tries++) {
+          const tx = rand(margin, width - margin);
+          const ty = rand(margin, height - margin);
+          if (dist(tx, ty, tofu.x, tofu.y) > tofu.radius + 55) {
+            x = tx;
+            y = ty;
+            break;
+          }
+        }
+
+        const speed = rand(22, 58);
+        const ang = rand(0, Math.PI * 2);
+        ingredients.push({
+          type: type,
+          x: x,
+          y: y,
+          vx: Math.cos(ang) * speed,
+          vy: Math.sin(ang) * speed,
+          radius: rand(18, 22),
+          angle: rand(0, Math.PI * 2),
+          spin: rand(-1.2, 1.2),
+          scale: 0.1
+        });
+      }
+
+      function relocateChili() {
+        const margin = 52;
+        let bestX = rand(margin, width - margin);
+        let bestY = rand(margin, height - margin);
+        let bestDist = -1;
+
+        for (let tries = 0; tries < 14; tries++) {
+          const tx = rand(margin, width - margin);
+          const ty = rand(margin, height - margin);
+          const d = dist(tx, ty, tofu.x, tofu.y);
+          if (d > bestDist) {
+            bestDist = d;
+            bestX = tx;
+            bestY = ty;
+          }
+        }
+
+        chili.x = bestX;
+        chili.y = bestY;
+        const speed = rand(88, 128);
+        const ang = rand(0, Math.PI * 2);
+        chili.vx = Math.cos(ang) * speed;
+        chili.vy = Math.sin(ang) * speed;
+        chili.spin = rand(-1.8, 1.8);
+      }
+
+      function updateHud() {
+        scoreText.textContent = String(score);
+        const multiplier = tofu.targetRadius / tofu.baseRadius;
+        sizeText.textContent = multiplier.toFixed(1) + 'x';
+        if (squeezeBar) {
+          squeezeBar.style.width = Math.round(pinch.charge * 100) + '%';
+          squeezeBar.style.backgroundColor = pinch.charge < 0.25 ? '#f87171' : '#38bdf8';
+        }
+
+        let html = '';
+        for (let i = 0; i < MAX_LIVES; i++) {
+          const active = i < lives;
+          html +=
+            '<svg class="w-5 h-5" viewBox="0 0 24 24">' +
+            '<path d="M16 4c1 0 2 .6 2 1.6 0 .4-.2.8-.5 1.1" fill="none" stroke="' + OUTLINE + '" stroke-width="2" stroke-linecap="round"/>' +
+            '<path d="M16.5 6.5c1.5 2.5 1 7.8-2.2 11.2-2.7 2.8-6.8 3.6-8.3 2.1-1.1-1.1-.1-3.1 2-5.4 2.4-2.5 4.8-6.2 6.1-8.2.5-.8 1.9-.6 2.4.3z" fill="' +
+            (active ? '#e53935' : '#d6c5b3') +
+            '" stroke="' + OUTLINE + '" stroke-width="2" stroke-linejoin="round"/>' +
+            '</svg>';
+        }
+        livesHud.innerHTML = html;
+      }
+
+      function resetGame() {
+        score = 0;
+        lives = MAX_LIVES;
+        maxMultiplier = 1.0;
+        screenShake = 0;
+        spawnTimer = 0.5;
+        ingredients.length = 0;
+        particles.length = 0;
+
+        tofu.x = width / 2;
+        tofu.y = height / 2;
+        tofu.vx = 0;
+        tofu.vy = 0;
+        tofu.radius = tofu.baseRadius;
+        tofu.targetRadius = tofu.baseRadius;
+        tofu.eatBounce = 0;
+        tofu.panicTimer = 0;
+        tofu.invulnTimer = 0.8;
+        tofu.angle = 0;
+        tofu.squashX = 1;
+        tofu.squashY = 1;
+
+        pointer.active = false;
+        pointer.x = tofu.x;
+        pointer.y = tofu.y;
+
+        pinch.active = false;
+        pinch.touches.clear();
+        pinch.startDist = 0;
+        pinch.ratio = 1.0;
+        pinch.charge = 1.0;
+        pinch.keyHeld = false;
+        pinch.wasShrunk = false;
+
+        relocateChili();
+        for (let i = 0; i < 6; i++) {
+          spawnIngredient();
+        }
+        updateHud();
+      }
+
+      function startGame() {
+        sound.unlock();
+        sound.playStart();
+        resetGame();
+        gameState = 'playing';
+        startOverlay.classList.add('hidden');
+        startOverlay.classList.remove('flex');
+        gameOverOverlay.classList.add('hidden');
+        gameOverOverlay.classList.remove('flex');
+        hud.classList.remove('opacity-0');
+      }
+
+      function endGame() {
+        gameState = 'gameover';
+        finalScoreText.textContent = String(score);
+        finalSizeText.textContent = maxMultiplier.toFixed(1) + 'x';
+        hud.classList.add('opacity-0');
+        gameOverOverlay.classList.remove('hidden');
+        gameOverOverlay.classList.add('flex');
+      }
+
+      // --- Update Simulation ---
+      function update(dt) {
+        // Ambient bubbles & steam always drift gently
+        for (let i = 0; i < bubbles.length; i++) {
+          const b = bubbles[i];
+          b.y += b.vy * dt;
+          b.phase += dt * 1.4;
+          b.x += Math.sin(b.phase) * 8 * dt;
+          if (b.y < -b.r * 2) {
+            b.y = height + b.r * 2;
+            b.x = rand(0, width);
+          }
+        }
+
+        for (let i = 0; i < steamWisps.length; i++) {
+          const s = steamWisps[i];
+          s.x += s.vx * dt;
+          s.y += s.vy * dt;
+          s.phase += dt;
+          if (s.x > width + s.w || s.y < -s.h * 2) {
+            s.x = rand(-s.w, width * 0.8);
+            s.y = height + s.h;
+          }
+        }
+
+        // Particles update
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.vx *= 0.92;
+          p.vy *= 0.92;
+          p.life -= dt;
+          if (p.life <= 0) {
+            particles.splice(i, 1);
+          }
+        }
+
+        if (screenShake > 0) {
+          screenShake = Math.max(0, screenShake - dt * 28);
+        }
+
+        if (gameState !== 'playing') {
+          // Gentle menu float animation
+          tofu.wobblePhase += dt * 2.4;
+          tofu.squashX = 1 + Math.sin(tofu.wobblePhase) * 0.04;
+          tofu.squashY = 1 - Math.sin(tofu.wobblePhase) * 0.04;
+          return;
+        }
+
+        // Smooth INFINITE tofu growth + temporary pinch-to-shrink
+        const isTryingToShrink = (pinch.active || pinch.keyHeld) && pinch.charge > 0.02;
+        if (isTryingToShrink) {
+          pinch.charge = Math.max(0, pinch.charge - dt / pinch.maxDuration);
+          if (!pinch.wasShrunk) {
+            pinch.wasShrunk = true;
+            sound.playSquish(true);
+            addBurst(tofu.x, tofu.y, '#bae6fd', 6);
+          }
+        } else {
+          if (pinch.wasShrunk) {
+            pinch.wasShrunk = false;
+            tofu.eatBounce = 0.85; // Cute bouncy spring-back!
+            sound.playSquish(false);
+          }
+          pinch.charge = Math.min(1, pinch.charge + dt * pinch.rechargeRate);
+        }
+
+        if (squeezeBar) {
+          squeezeBar.style.width = Math.round(pinch.charge * 100) + '%';
+          squeezeBar.style.backgroundColor = pinch.charge < 0.25 ? '#f87171' : '#38bdf8';
+        }
+
+        const effectiveRatio = isTryingToShrink ? (pinch.keyHeld ? 0.42 : pinch.ratio) : 1.0;
+        const desiredRadius = Math.max(18, tofu.targetRadius * effectiveRatio);
+        tofu.radius += (desiredRadius - tofu.radius) * Math.min(1, dt * (isTryingToShrink ? 14 : 10));
+
+        // Steering toward active finger / pointer
+        if (pointer.active) {
+          const dx = pointer.x - tofu.x;
+          const dy = pointer.y - tofu.y;
+          const d = Math.hypot(dx, dy);
+          if (d > 4) {
+            const maxSpeed = 380;
+            const targetVx = (dx / d) * Math.min(maxSpeed, d * 7.5);
+            const targetVy = (dy / d) * Math.min(maxSpeed, d * 7.5);
+            tofu.vx += (targetVx - tofu.vx) * Math.min(1, dt * 11);
+            tofu.vy += (targetVy - tofu.vy) * Math.min(1, dt * 11);
+          } else {
+            tofu.vx *= Math.pow(0.08, dt);
+            tofu.vy *= Math.pow(0.08, dt);
+          }
+        } else {
+          tofu.vx *= Math.pow(0.15, dt);
+          tofu.vy *= Math.pow(0.15, dt);
+        }
+
+        tofu.x += tofu.vx * dt;
+        tofu.y += tofu.vy * dt;
+
+        // Safe center-clamping once tofu grows larger than the screen
+        const halfW = width / 2;
+        const halfH = height / 2;
+        if (tofu.radius >= halfW - 10) {
+          tofu.x = halfW;
+        } else {
+          tofu.x = clamp(tofu.x, tofu.radius + 6, width - tofu.radius - 6);
+        }
+        if (tofu.radius >= halfH - 10) {
+          tofu.y = halfH;
+        } else {
+          tofu.y = clamp(tofu.y, tofu.radius + 6, height - tofu.radius - 6);
+        }
+
+        tofu.wobblePhase += dt * (3.5 + Math.hypot(tofu.vx, tofu.vy) * 0.015);
+        tofu.eatBounce = Math.max(0, tofu.eatBounce - dt * 4.5);
+        tofu.panicTimer = Math.max(0, tofu.panicTimer - dt);
+        tofu.invulnTimer = Math.max(0, tofu.invulnTimer - dt);
+
+        const bounceAmt = Math.sin(tofu.eatBounce * Math.PI) * 0.18;
+        const speedSquash = clamp(Math.hypot(tofu.vx, tofu.vy) / 1400, 0, 0.14);
+        const squeezeNarrow = isTryingToShrink ? -0.1 : 0;
+        const squeezeTall = isTryingToShrink ? 0.1 : 0;
+        tofu.squashX = 1 + bounceAmt + Math.sin(tofu.wobblePhase) * 0.035 + speedSquash + squeezeNarrow;
+        tofu.squashY = 1 - bounceAmt * 0.8 - Math.sin(tofu.wobblePhase) * 0.035 - speedSquash * 0.6 + squeezeTall;
+        tofu.angle = clamp(tofu.vx / 1400, -0.18, 0.18);
+
+        // Spawn fresh ingredients periodically
+        spawnTimer -= dt;
+        if (spawnTimer <= 0 && ingredients.length < 8) {
+          spawnIngredient();
+          spawnTimer = rand(0.9, 1.6);
+        }
+
+        // Update drifting ingredients + eat detection
+        for (let i = ingredients.length - 1; i >= 0; i--) {
+          const item = ingredients[i];
+          item.scale = Math.min(1, item.scale + dt * 4);
+          item.x += item.vx * dt;
+          item.y += item.vy * dt;
+          item.angle += item.spin * dt;
+
+          // Bounce off screen edges
+          if (item.x < item.radius + 8) { item.x = item.radius + 8; item.vx = Math.abs(item.vx); }
+          if (item.x > width - item.radius - 8) { item.x = width - item.radius - 8; item.vx = -Math.abs(item.vx); }
+          if (item.y < item.radius + 8) { item.y = item.radius + 8; item.vy = Math.abs(item.vy); }
+          if (item.y > height - item.radius - 8) { item.y = height - item.radius - 8; item.vy = -Math.abs(item.vy); }
+
+          // Eat check (uses tofu.radius so shrinking actually changes hitbox)
+          if (dist(tofu.x, tofu.y, item.x, item.y) < tofu.radius + item.radius * 0.65) {
+            ingredients.splice(i, 1);
+            score += 1;
+            // Infinite growth: no maximum cap!
+            tofu.targetRadius += 3.2;
+            const currentMult = tofu.targetRadius / tofu.baseRadius;
+            if (currentMult > maxMultiplier) maxMultiplier = currentMult;
+            tofu.eatBounce = 1.0;
+            addBurst(item.x, item.y, '#fef08a', 8);
+            sound.playEat();
+            updateHud();
+          }
+        }
+
+        // Update single drifting dried red chili pepper hazard
+        chili.pulse += dt * 6;
+        chili.x += chili.vx * dt;
+        chili.y += chili.vy * dt;
+        chili.angle += chili.spin * dt;
+
+        if (chili.x < chili.radius + 10) { chili.x = chili.radius + 10; chili.vx = Math.abs(chili.vx); }
+        if (chili.x > width - chili.radius - 10) { chili.x = width - chili.radius - 10; chili.vx = -Math.abs(chili.vx); }
+        if (chili.y < chili.radius + 10) { chili.y = chili.radius + 10; chili.vy = Math.abs(chili.vy); }
+        if (chili.y > height - chili.radius - 10) { chili.y = height - chili.radius - 10; chili.vy = -Math.abs(chili.vy); }
+
+        // Chili collision check (proportionally smaller hitbox when squished)
+        if (tofu.invulnTimer <= 0 && dist(tofu.x, tofu.y, chili.x, chili.y) < tofu.radius * 0.85 + chili.radius * 0.65) {
+          lives -= 1;
+          tofu.panicTimer = 0.85;
+          tofu.invulnTimer = 1.25;
+          screenShake = 14;
+          addBurst(chili.x, chili.y, '#ef4444', 14);
+          sound.playChiliHit();
+          updateHud();
+
+          if (lives <= 0) {
+            endGame();
+          } else {
+            relocateChili();
+          }
+        }
+      }
+
+      // --- Rendering Helpers (Flat 2D Illustrated Style) ---
+      function drawBrothBackground() {
+        // Warm golden broth base
+        ctx.fillStyle = '#f6c478';
+        ctx.fillRect(0, 0, width, height);
+
+        // Soft cel-shaded warm broth bands
+        ctx.fillStyle = '#f2b761';
+        ctx.beginPath();
+        ctx.arc(width * 0.18, height * 0.22, Math.max(width, height) * 0.28, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#f9cf8e';
+        ctx.beginPath();
+        ctx.arc(width * 0.82, height * 0.78, Math.max(width, height) * 0.32, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Ambient broth oil bubbles
+        for (let i = 0; i < bubbles.length; i++) {
+          const b = bubbles[i];
+          ctx.save();
+          ctx.globalAlpha = b.alpha;
+          ctx.fillStyle = '#fff5d6';
+          ctx.strokeStyle = '#c97e2f';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Drifting steam wisps
+        for (let i = 0; i < steamWisps.length; i++) {
+          const s = steamWisps[i];
+          ctx.save();
+          ctx.globalAlpha = s.alpha;
+          ctx.fillStyle = '#fffaf0';
+          ctx.beginPath();
+          ctx.roundRect(s.x - s.w / 2, s.y - s.h / 2, s.w, s.h, s.h / 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      function drawIngredient(item) {
+        ctx.save();
+        ctx.translate(item.x, item.y);
+        ctx.rotate(item.angle);
+        ctx.scale(item.scale, item.scale);
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = OUTLINE;
+        ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
+
+        switch (item.type) {
+          case 'bokchoy':
+            // Crisp green leaves
+            ctx.fillStyle = '#4ade80';
+            ctx.beginPath();
+            ctx.ellipse(-6, -4, 9, 13, -0.35, 0, Math.PI * 2);
+            ctx.ellipse(6, -4, 9, 13, 0.35, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            // White stalk
+            ctx.fillStyle = '#f8fafc';
+            ctx.beginPath();
+            ctx.roundRect(-7, 0, 14, 15, 6);
+            ctx.fill();
+            ctx.stroke();
+            break;
+
+          case 'shiitake':
+            // Stem
+            ctx.fillStyle = '#f5e6d3';
+            ctx.beginPath();
+            ctx.roundRect(-5, 2, 10, 12, 3);
+            ctx.fill();
+            ctx.stroke();
+            // Cap
+            ctx.fillStyle = '#8b5a2b';
+            ctx.beginPath();
+            ctx.arc(0, 2, 16, Math.PI, 0);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            // Decorative cross cut
+            ctx.strokeStyle = '#fde68a';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.moveTo(-4, -8); ctx.lineTo(4, -2);
+            ctx.moveTo(4, -8); ctx.lineTo(-4, -2);
+            ctx.stroke();
+            break;
+
+          case 'enoki':
+            ctx.fillStyle = '#fffbeb';
+            ctx.beginPath();
+            ctx.roundRect(-8, -4, 16, 18, 5);
+            ctx.fill();
+            ctx.stroke();
+            [-6, 0, 6].forEach(function (ox) {
+              ctx.beginPath();
+              ctx.arc(ox, -8, 4.5, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+            });
+            break;
+
+          case 'beef':
+            // Rolled sliced beef
+            ctx.fillStyle = '#d94848';
+            ctx.beginPath();
+            ctx.ellipse(0, 0, 17, 12, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.strokeStyle = '#ffe4e6';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.ellipse(0, 0, 10, 6, 0, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(0, 0, 2.5, 0, Math.PI * 2);
+            ctx.stroke();
+            break;
+
+          case 'narutomaki':
+            // Fish cake slice
+            ctx.fillStyle = '#fffdf7';
+            ctx.beginPath();
+            ctx.arc(0, 0, 16, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            // Pink swirl
+            ctx.strokeStyle = '#fb7185';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            for (let a = 0; a < Math.PI * 3.5; a += 0.25) {
+              const r = a * 0.9;
+              const px = Math.cos(a) * r;
+              const py = Math.sin(a) * r;
+              if (a === 0) ctx.moveTo(px, py);
+              else ctx.lineTo(px, py);
+            }
+            ctx.stroke();
+            break;
+
+          case 'shrimp':
+            ctx.fillStyle = '#fb923c';
+            ctx.beginPath();
+            ctx.arc(0, 2, 15, Math.PI * 0.85, Math.PI * 2.15);
+            ctx.arc(0, 4, 6, Math.PI * 2.15, Math.PI * 0.85, true);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            ctx.strokeStyle = '#fed7aa';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(-4, -10); ctx.lineTo(-2, -3);
+            ctx.moveTo(4, -10); ctx.lineTo(2, -3);
+            ctx.stroke();
+            break;
+
+          case 'lotus':
+            ctx.fillStyle = '#fef3c7';
+            ctx.beginPath();
+            ctx.arc(0, 0, 16, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = '#f2b761';
+            for (let k = 0; k < 6; k++) {
+              const ang = (k * Math.PI) / 3;
+              ctx.beginPath();
+              ctx.arc(Math.cos(ang) * 8, Math.sin(ang) * 8, 2.8, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+            }
+            break;
+
+          case 'corn':
+            ctx.fillStyle = '#facc15';
+            ctx.beginPath();
+            ctx.arc(0, 0, 16, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = '#fef9c3';
+            ctx.beginPath();
+            ctx.arc(0, 0, 6.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            break;
+        }
+        ctx.restore();
+      }
+
+      function drawChili() {
+        ctx.save();
+        ctx.translate(chili.x, chili.y);
+        ctx.rotate(chili.angle);
+        const pulseScale = 1 + Math.sin(chili.pulse) * 0.08;
+        ctx.scale(pulseScale, pulseScale);
+
+        // Soft warning halo
+        ctx.fillStyle = 'rgba(239, 68, 68, 0.2)';
+        ctx.beginPath();
+        ctx.arc(0, 0, 28, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Dried chili stem
+        ctx.strokeStyle = '#15803d';
+        ctx.lineWidth = 4;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(10, -14);
+        ctx.quadraticCurveTo(16, -22, 21, -18);
+        ctx.stroke();
+
+        // Curved red pepper body
+        ctx.fillStyle = '#dc2626';
+        ctx.strokeStyle = OUTLINE;
+        ctx.lineWidth = 3.5;
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(11, -13);
+        ctx.quadraticCurveTo(18, 4, -8, 17);
+        ctx.quadraticCurveTo(-18, 20, -16, 12);
+        ctx.quadraticCurveTo(-2, 4, 2, -14);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Crisp highlight
+        ctx.strokeStyle = '#fca5a5';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(7, -8);
+        ctx.quadraticCurveTo(7, 2, -4, 9);
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      function drawTofu() {
+        ctx.save();
+        ctx.translate(tofu.x, tofu.y);
+
+        // Invulnerability blink after chili hit
+        if (tofu.invulnTimer > 0 && Math.floor(tofu.invulnTimer * 12) % 2 === 0) {
+          ctx.globalAlpha = 0.65;
+        }
+
+        ctx.rotate(tofu.angle);
+        ctx.scale(tofu.squashX, tofu.squashY);
+
+        const s = tofu.radius * 2;
+        const half = tofu.radius;
+        const corner = Math.max(10, tofu.radius * 0.34);
+
+        // Flat drop shadow on broth
+        ctx.fillStyle = 'rgba(59, 36, 22, 0.16)';
+        ctx.beginPath();
+        ctx.roundRect(-half + 4, -half + 8, s, s, corner);
+        ctx.fill();
+
+        // Flat 2D tofu cube with smooth scaling outline
+        const outlineW = clamp(tofu.radius * 0.085, 3.8, 12);
+        const isShrunk = tofu.radius < tofu.targetRadius * 0.85;
+        ctx.fillStyle = tofu.panicTimer > 0 ? '#fecaca' : (isShrunk ? '#f0f9ff' : '#fffdf2');
+        ctx.strokeStyle = tofu.panicTimer > 0 ? '#dc2626' : (isShrunk ? '#0284c7' : OUTLINE);
+        ctx.lineWidth = outlineW;
+        ctx.beginPath();
+        ctx.roundRect(-half, -half, s, s, corner);
+        ctx.fill();
+        ctx.stroke();
+
+        // Cute squeeze sparkle lines when pinched
+        if (isShrunk) {
+          ctx.save();
+          ctx.strokeStyle = '#38bdf8';
+          ctx.lineWidth = 3;
+          ctx.lineCap = 'round';
+          for (let i = 0; i < 4; i++) {
+            const ang = (i * Math.PI) / 2 + Math.PI / 4;
+            const r1 = half + 6;
+            const r2 = half + 13;
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(ang) * r1, Math.sin(ang) * r1);
+            ctx.lineTo(Math.cos(ang) * r2, Math.sin(ang) * r2);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        // Translucent stamina arc around tofu while pinching or recharging
+        if (pinch.charge < 0.99) {
+          ctx.save();
+          const arcR = half + 10;
+          ctx.strokeStyle = 'rgba(59, 36, 22, 0.18)';
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.arc(0, 0, arcR, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2);
+          ctx.stroke();
+
+          ctx.strokeStyle = pinch.charge < 0.25 ? '#ef4444' : '#38bdf8';
+          ctx.lineWidth = 4;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.arc(0, 0, arcR, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * pinch.charge);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Cel-shaded top highlight band
+        ctx.fillStyle = tofu.panicTimer > 0 ? '#fee2e2' : '#ffffff';
+        ctx.beginPath();
+        ctx.roundRect(-half + outlineW * 1.1, -half + outlineW * 0.9, s * 0.36, s * 0.14, Math.max(4, corner * 0.35));
+        ctx.fill();
+
+        // Scale facial features smoothly with tofu size
+        const faceScale = Math.max(0.75, tofu.radius / 30);
+        const eyeX = 11 * faceScale;
+        const eyeY = -3 * faceScale;
+        const eyeR = 3.2 * faceScale;
+
+        ctx.strokeStyle = OUTLINE;
+        ctx.fillStyle = OUTLINE;
+        ctx.lineCap = 'round';
+
+        if (tofu.panicTimer > 0) {
+          // > < spicy face
+          ctx.lineWidth = Math.max(2.6, 2.4 * faceScale);
+          ctx.beginPath();
+          ctx.moveTo(-eyeX - eyeR, eyeY - eyeR * 0.8);
+          ctx.lineTo(-eyeX + eyeR, eyeY);
+          ctx.lineTo(-eyeX - eyeR, eyeY + eyeR * 0.8);
+          ctx.moveTo(eyeX + eyeR, eyeY - eyeR * 0.8);
+          ctx.lineTo(eyeX - eyeR, eyeY);
+          ctx.lineTo(eyeX + eyeR, eyeY + eyeR * 0.8);
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.arc(0, 8 * faceScale, 4.5 * faceScale, 0, Math.PI * 2);
+          ctx.stroke();
+        } else if (isShrunk) {
+          // Cute determined squinting eyes while squeezed
+          ctx.lineWidth = Math.max(2.4, 2.4 * faceScale);
+          ctx.beginPath();
+          ctx.moveTo(-eyeX - eyeR, eyeY);
+          ctx.lineTo(-eyeX + eyeR, eyeY);
+          ctx.moveTo(eyeX - eyeR, eyeY);
+          ctx.lineTo(eyeX + eyeR, eyeY);
+          ctx.stroke();
+
+          // Tiny 'o' mouth
+          ctx.beginPath();
+          ctx.arc(0, 5 * faceScale, 2.8 * faceScale, 0, Math.PI * 2);
+          ctx.stroke();
+        } else {
+          // Happy kawaii eyes
+          ctx.beginPath();
+          ctx.arc(-eyeX, eyeY, eyeR, 0, Math.PI * 2);
+          ctx.arc(eyeX, eyeY, eyeR, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Rosy cheeks
+          ctx.fillStyle = '#fca5a5';
+          ctx.beginPath();
+          ctx.ellipse(-eyeX - 3 * faceScale, eyeY + 7 * faceScale, 4.5 * faceScale, 2.6 * faceScale, 0, 0, Math.PI * 2);
+          ctx.ellipse(eyeX + 3 * faceScale, eyeY + 7 * faceScale, 4.5 * faceScale, 2.6 * faceScale, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Cute smile
+          ctx.lineWidth = Math.max(2.4, 2.5 * faceScale);
+          ctx.beginPath();
+          ctx.moveTo(-5.5 * faceScale, 6 * faceScale);
+          ctx.quadraticCurveTo(0, 12 * faceScale, 5.5 * faceScale, 6 * faceScale);
+          ctx.stroke();
+        }
+
+        ctx.restore();
+      }
+
+      function render() {
+        ctx.save();
+        if (screenShake > 0) {
+          const sx = rand(-screenShake, screenShake);
+          const sy = rand(-screenShake, screenShake);
+          ctx.translate(sx, sy);
+        }
+
+        drawBrothBackground();
+
+        for (let i = 0; i < ingredients.length; i++) {
+          drawIngredient(ingredients[i]);
+        }
+
+        drawChili();
+        drawTofu();
+
+        // Draw pop particles
+        for (let i = 0; i < particles.length; i++) {
+          const p = particles[i];
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+          ctx.fillStyle = p.color;
+          ctx.strokeStyle = OUTLINE;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        ctx.restore();
+      }
+
+      // --- Main Animation Loop ---
+      function loop(now) {
+        const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+        lastTime = now;
+        update(dt);
+        render();
+        requestAnimationFrame(loop);
+      }
+
+      // --- Unified Pointer Steering & Multi-Touch Pinch-to-Shrink ---
+      function updatePinchFromTouches() {
+        if (pinch.touches.size >= 2) {
+          const pts = Array.from(pinch.touches.values());
+          const d = dist(pts[0].x, pts[0].y, pts[1].x, pts[1].y);
+          if (pinch.startDist <= 0) {
+            pinch.startDist = Math.max(10, d);
+          }
+          // Decreasing distance shrinks the tofu down to 40% of its grown size
+          const ratio = clamp(d / pinch.startDist, 0.4, 1.0);
+          pinch.ratio = ratio;
+          pinch.active = ratio < 0.92;
+        } else {
+          pinch.startDist = 0;
+          pinch.active = false;
+          pinch.ratio = 1.0;
+        }
+      }
+
+      canvas.addEventListener('pointerdown', function (e) {
+        if (gameState !== 'playing') return;
+        sound.unlock();
+        if (e.button === 2) {
+          // Right-click desktop fallback for shrink
+          pinch.keyHeld = true;
+          return;
+        }
+        pinch.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (pinch.touches.size === 1) {
+          pointer.active = true;
+          pointer.id = e.pointerId;
+          pointer.x = e.clientX;
+          pointer.y = e.clientY;
+        } else {
+          updatePinchFromTouches();
+        }
+      });
+
+      window.addEventListener('pointermove', function (e) {
+        if (pinch.touches.has(e.pointerId)) {
+          pinch.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        }
+        if (pinch.touches.size >= 2) {
+          const pts = Array.from(pinch.touches.values());
+          // Steer toward midpoint between the two fingers while pinching
+          pointer.active = true;
+          pointer.x = (pts[0].x + pts[1].x) / 2;
+          pointer.y = (pts[0].y + pts[1].y) / 2;
+          updatePinchFromTouches();
+          return;
+        }
+        if (!pointer.active || e.pointerId !== pointer.id) return;
+        pointer.x = e.clientX;
+        pointer.y = e.clientY;
+      });
+
+      function releasePointer(e) {
+        if (e.button === 2) {
+          pinch.keyHeld = false;
+          return;
+        }
+        pinch.touches.delete(e.pointerId);
+        updatePinchFromTouches();
+        if (e.pointerId === pointer.id) {
+          if (pinch.touches.size === 1) {
+            const [remainingId, remainingPt] = pinch.touches.entries().next().value;
+            pointer.id = remainingId;
+            pointer.x = remainingPt.x;
+            pointer.y = remainingPt.y;
+            pointer.active = true;
+          } else {
+            pointer.active = false;
+            pointer.id = null;
+          }
+        }
+      }
+      window.addEventListener('pointerup', releasePointer);
+      window.addEventListener('pointercancel', releasePointer);
+      canvas.addEventListener('contextmenu', function (e) {
+        e.preventDefault();
+      });
+
+      // Desktop keyboard fallback: hold Spacebar or Shift to shrink
+      window.addEventListener('keydown', function (e) {
+        if (gameState !== 'playing') return;
+        if (e.code === 'Space' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
+          e.preventDefault();
+          sound.unlock();
+          pinch.keyHeld = true;
+        }
+      });
+      window.addEventListener('keyup', function (e) {
+        if (e.code === 'Space' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
+          pinch.keyHeld = false;
+        }
+      });
+
+      // --- Clean, Duplicate-Free Start & Play Again Handlers ---
+      function bindButton(btn, handler) {
+        if (!btn) return;
+        btn.addEventListener('click', function (e) {
+          e.preventDefault();
+          handler();
+        });
+        btn.addEventListener('touchend', function (e) {
+          e.preventDefault();
+          handler();
+        }, { passive: false });
+      }
+
+      bindButton(startBtn, startGame);
+      bindButton(restartBtn, startGame);
+
+      muteBtn.addEventListener('click', function (e) {
+        e.preventDefault();
+        sound.muted = !sound.muted;
+        iconSoundOn.classList.toggle('hidden', sound.muted);
+        iconSoundOff.classList.toggle('hidden', !sound.muted);
+      });
+
+      // Boot immediately
+      updateHud();
+      lastTime = performance.now();
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>
